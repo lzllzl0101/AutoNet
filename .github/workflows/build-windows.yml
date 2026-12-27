@@ -1,0 +1,74 @@
+name: Build AutoNet Windows
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'windows/**'
+      - '.github/workflows/build-windows.yml'
+  workflow_dispatch:
+  release:
+    types: [ published ]
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build AutoNet (.NET Framework 4.8 single native EXE)
+        run: dotnet build windows/AutoNet.csproj -c Release -o windows/out
+
+      - name: Run offline self-test
+        run: |
+          $proc = Start-Process -FilePath "windows/out/AutoNet.exe" -ArgumentList "--self-test" -NoNewWindow -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            Write-Error "AutoNet --self-test failed with exit code $($proc.ExitCode)"
+            exit $proc.ExitCode
+          }
+
+      - name: Package release EXE and portable ZIP
+        run: |
+          New-Item -ItemType Directory -Force -Path "release" | Out-Null
+          New-Item -ItemType Directory -Force -Path "windows/pkg" | Out-Null
+
+          Copy-Item "windows/out/AutoNet.exe" "release/AutoNet-1.0.0-Windows-x64.exe" -Force
+          Copy-Item "windows/out/AutoNet.exe" "windows/pkg/AutoNet.exe" -Force
+
+          @"
+          AutoNet Windows 绿色版使用说明
+          ==============================
+
+          1. 双击 AutoNet.exe 即可直接运行（Windows 10 / 11 免安装、无需额外运行库）。
+          2. 首次运行若 Windows SmartScreen 弹出“已保护你的电脑”，点击「更多信息」→「仍要运行」即可。
+          3. 输入一次校园网账号和密码并保存，密码仅通过 Windows DPAPI 加密存在本机，绝不上传任何服务器。
+          4. 关闭主窗口后 AutoNet 会自动最小化到任务栏右下角系统托盘，后台轻量化守护断网/唤醒/切换 Wi-Fi 自动重连。
+          "@ | Set-Content -Path "windows/pkg/使用说明.txt" -Encoding UTF8
+
+          Compress-Archive -Path "windows/pkg/*" -DestinationPath "release/AutoNet-1.0.0-Windows-x64.zip" -Force
+
+      - name: Upload Windows Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoNet-1.0.0-Windows
+          path: |
+            release/AutoNet-1.0.0-Windows-x64.exe
+            release/AutoNet-1.0.0-Windows-x64.zip
+
+      - name: Attach Windows assets to v1.0.0 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          files: |
+            release/AutoNet-1.0.0-Windows-x64.exe
+            release/AutoNet-1.0.0-Windows-x64.zip

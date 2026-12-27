@@ -21,13 +21,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
 
       - name: Build AutoNet (.NET Framework 4.8 single native EXE)
-        run: dotnet build windows/AutoNet.csproj -c Release -o windows/out
+        run: msbuild windows/AutoNet.csproj -restore -p:Configuration=Release -p:OutputPath=out -p:AppendTargetFrameworkToOutputPath=false
 
       - name: Run offline self-test
         run: |
